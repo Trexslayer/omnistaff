@@ -37,6 +37,9 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  ...(process.env.NEXT_OUTPUT_STANDALONE === "true"
+    ? { output: "standalone" as const }
+    : {}),
   async headers() {
     return [
       {
@@ -51,10 +54,6 @@ const nextConfig: NextConfig = {
       },
       {
         source: "/(.*)",
-        headers: securityHeaders,
-      },
-      {
-        source: "/:path*",
         headers: securityHeaders,
       },
       {

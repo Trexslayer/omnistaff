@@ -1,0 +1,17 @@
+node_modules
+.next
+out
+build
+dist
+.git
+.env
+.env.*
+!.env.example
+*.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+coverage
+*.tsbuildinfo
+semgrep-report.json
+semgrep-report.txt

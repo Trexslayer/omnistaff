@@ -1,7 +1,10 @@
 import type { MetadataRoute } from "next";
+import { getAppBaseUrl } from "@/lib/url";
+
+export const dynamic = "force-dynamic";
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  const baseUrl = process.env.NEXTAUTH_URL || "http://localhost:3000";
+  const baseUrl = getAppBaseUrl();
 
   return [
     {

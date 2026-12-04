@@ -80,6 +80,26 @@ npx prisma migrate deploy
 
 For an existing database, do not use `prisma db push` as a production migration strategy. Review migrations and apply them through a controlled deployment process. After schema changes, generate the Prisma client and create/apply a migration appropriate to the change.
 
+### 4. Deployment
+
+1. **Set required environment variables** from `.env.example`:
+   - `DATABASE_URL` (and `DIRECT_URL` if using a pooled connection such as Neon)
+   - `AUTH_SECRET` (generate with `npx auth secret` or `openssl rand -base64 32`)
+   - `AUTH_URL` (canonical `https://...` URL of the deployed app, used for Auth.js, invitation links, and `/sitemap.xml`)
+   - `INNGEST_EVENT_KEY` and `INNGEST_SIGNING_KEY` for production background jobs
+   - `RESEND_API_KEY` and `EMAIL_FROM` for outbound emails
+2. **Apply database migrations** before rolling out new application code:
+   ```bash
+   npx prisma migrate deploy
+   ```
+3. **Health check**: `GET /api/health` returns HTTP `200` when the server and database are reachable (`503` if the database is unavailable) with `Cache-Control: no-store`.
+4. **Docker / container deployment**:
+   ```bash
+   docker build -t omnistaff .
+   docker run -p 3000:3000 --env-file .env omnistaff
+   ```
+   The included `Dockerfile` builds a non-root standalone Next.js image (`NEXT_OUTPUT_STANDALONE=true`) and configures a `HEALTHCHECK` against `/api/health`.
+
 ## Administration and important routes
 
 - `/admin` — platform-admin tenant review and status management.

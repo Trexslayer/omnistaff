@@ -69,7 +69,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
 
     if (result.awaitingHrReview) return NextResponse.json({ data: result.row, message: "Manager approval recorded. The request remains pending for HR review." });
-    await inngest.send({ name: "leave/request.decided", data: { requestId: id, tenantId: ctx.tenantId, outcome: input.outcome } });
+    try {
+      await inngest.send({ name: "leave/request.decided", data: { requestId: id, tenantId: ctx.tenantId, outcome: input.outcome } });
+    } catch (inngestError) {
+      console.error("Unable to enqueue leave decision event", inngestError);
+    }
     return NextResponse.json({ data: result.row });
   } catch (error) {
     if (error instanceof Error) {

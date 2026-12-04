@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db/prisma";
 import { requireTenantContext } from "@/lib/tenancy/context";
 import { handleRouteError } from "@/lib/tenancy/errors";
 import { sendEmployeeInvitation } from "@/lib/email/send";
+import { getAppBaseUrl } from "@/lib/url";
 
 const schema = z.object({
   email: z
@@ -117,13 +118,19 @@ export async function POST(request: Request) {
         expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
       },
     });
-    const url = `${process.env.AUTH_URL ?? process.env.NEXTAUTH_URL ?? new URL(request.url).origin}/invite/accept?token=${token}`;
-    await sendEmployeeInvitation({
-      to: input.email,
-      companyName: ctx.tenant.name,
-      firstName: input.firstName,
-      inviteUrl: url,
-    });
+    const url = `${getAppBaseUrl(request)}/invite/accept?token=${token}`;
+    let emailSent = false;
+    try {
+      const delivery = await sendEmployeeInvitation({
+        to: input.email,
+        companyName: ctx.tenant.name,
+        firstName: input.firstName,
+        inviteUrl: url,
+      });
+      emailSent = delivery.sent;
+    } catch (emailError) {
+      console.error("Unable to send employee invitation email", emailError);
+    }
     await prisma.auditEvent.create({
       data: {
         tenantId: ctx.tenantId,
@@ -142,9 +149,7 @@ export async function POST(request: Request) {
           status: invitation.status,
           expiresAt: invitation.expiresAt,
           invitationUrl: url,
-          emailSent: Boolean(
-            process.env.RESEND_API_KEY && process.env.EMAIL_FROM,
-          ),
+          emailSent,
         },
       },
       { status: 201 },

@@ -65,7 +65,11 @@ export async function POST(request: Request) {
       await tx.outboxEvent.create({ data: { tenantId: ctx.tenantId, eventName: autoApprove ? "leave/request.decided" : "leave/request.submitted", payload: { requestId: row.id, tenantId: ctx.tenantId, ...(autoApprove ? { outcome: "APPROVED" } : {}) } } });
       return row;
     });
-    await inngest.send({ name: autoApprove ? "leave/request.decided" : "leave/request.submitted", data: { requestId: created.id, tenantId: ctx.tenantId, ...(autoApprove ? { outcome: "APPROVED" } : {}) } });
+    try {
+      await inngest.send({ name: autoApprove ? "leave/request.decided" : "leave/request.submitted", data: { requestId: created.id, tenantId: ctx.tenantId, ...(autoApprove ? { outcome: "APPROVED" } : {}) } });
+    } catch (inngestError) {
+      console.error("Unable to enqueue leave request event", inngestError);
+    }
     return NextResponse.json({ data: created, message: autoApprove ? "Request auto-approved by policy and leave balance updated." : "Request submitted. No leave balance has been deducted while the request is pending." }, { status: 201 });
   } catch (error) { return handleRouteError(error); }
 }

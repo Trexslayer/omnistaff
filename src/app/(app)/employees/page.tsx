@@ -1,12 +1,18 @@
+import { redirect } from "next/navigation";
 import { requireTenantContext } from "@/lib/tenancy/context";
 import { prisma } from "@/lib/db/prisma";
 import { EmployeeDataTable } from "@/components/reports/employee-data-table";
 export default async function EmployeesPage() {
-  const ctx = await requireTenantContext([
-    "COMPANY_ADMIN",
-    "HR_MANAGER",
-    "REPORTING_MANAGER",
-  ]);
+  let ctx;
+  try {
+    ctx = await requireTenantContext([
+      "COMPANY_ADMIN",
+      "HR_MANAGER",
+      "REPORTING_MANAGER",
+    ]);
+  } catch {
+    redirect("/dashboard");
+  }
   const employees = await prisma.employee.findMany({
     where: {
       tenantId: ctx.tenantId,

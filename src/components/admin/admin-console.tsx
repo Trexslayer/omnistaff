@@ -7,8 +7,28 @@ export default function AdminConsole() {
   const [items, setItems] = useState<Tenant[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
-  async function load() { const r = await fetch("/api/admin/tenants", { cache: "no-store" }); const j = await r.json(); if (!r.ok) throw new Error(j.error ?? "Could not load companies"); setItems(j.data); }
-  useEffect(() => { load().catch(e => setError(e.message)); }, []);
+  async function fetchTenants(): Promise<Tenant[]> {
+    const r = await fetch("/api/admin/tenants", { cache: "no-store" });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error ?? "Could not load companies");
+    return j.data;
+  }
+  async function load() {
+    setItems(await fetchTenants());
+  }
+  useEffect(() => {
+    let active = true;
+    fetchTenants()
+      .then((data) => {
+        if (active) setItems(data);
+      })
+      .catch((e) => {
+        if (active) setError(e instanceof Error ? e.message : "Could not load companies");
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
   async function act(id: string, decision: string) {
     setBusy(id); setError("");
     try { const r = await fetch(`/api/admin/tenants/${id}/verify`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ decision }) }); const j = await r.json(); if (!r.ok) throw new Error(j.error ?? "Action failed"); await load(); }

@@ -7,8 +7,30 @@ export default function LeavePolicyManager(){
  const [types,setTypes]=useState<LeaveType[]>([]);const [error,setError]=useState("");const [message,setMessage]=useState("");const [busy,setBusy]=useState(false);
  const [typeForm,setTypeForm]=useState({name:"",code:"",paid:true,requiresApproval:true});
  const [policy,setPolicy]=useState({leaveTypeId:"",accountingMethod:"FIXED_ENTITLEMENT",annualEntitlement:"20",accrualPerMonth:"1.67",allowNegative:false,allowUnpaid:false,allowPartialDays:true,effectiveFrom:today(),effectiveTo:"",countingMode:"WORKING_DAYS",carryForwardAllowed:false,carryForwardLimit:"0",carryForwardExpiryMonths:"",minimumNoticeDays:"0",maxConsecutiveDays:"",approvalMode:"INHERIT",probationRestricted:false,notes:""});
- async function load(){const r=await fetch("/api/leave-policies",{cache:"no-store"});const j=await r.json();if(!r.ok)throw new Error(j.error??"Could not load policies");setTypes(j.data);if(!policy.leaveTypeId&&j.data[0])setPolicy(p=>({...p,leaveTypeId:j.data[0].id}))}
- useEffect(()=>{load().catch(e=>setError(e.message))},[]);
+ async function fetchPolicies(): Promise<LeaveType[]> {
+  const r = await fetch("/api/leave-policies", { cache: "no-store" });
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error ?? "Could not load policies");
+  return j.data;
+ }
+ async function load() {
+  const data = await fetchPolicies();
+  setTypes(data);
+  setPolicy((p) => (!p.leaveTypeId && data[0] ? { ...p, leaveTypeId: data[0].id } : p));
+ }
+ useEffect(() => {
+  let active = true;
+  fetchPolicies()
+   .then((data) => {
+    if (!active) return;
+    setTypes(data);
+    setPolicy((p) => (!p.leaveTypeId && data[0] ? { ...p, leaveTypeId: data[0].id } : p));
+   })
+   .catch((e) => {
+    if (active) setError(e instanceof Error ? e.message : "Could not load policies");
+   });
+  return () => { active = false; };
+ }, []);
  async function createType(e:React.FormEvent){e.preventDefault();setBusy(true);setError("");setMessage("");try{const r=await fetch("/api/leave-types",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(typeForm)});const j=await r.json();if(!r.ok)throw new Error(j.error??"Could not create leave type");setTypeForm({name:"",code:"",paid:true,requiresApproval:true});await load();setPolicy(p=>({...p,leaveTypeId:j.data.id}));setMessage("Leave type created. Add its first policy version below.")}catch(e){setError(e instanceof Error?e.message:"Could not create leave type")}finally{setBusy(false)}}
  async function createPolicy(e:React.FormEvent){e.preventDefault();setBusy(true);setError("");setMessage("");try{const body={leaveTypeId:policy.leaveTypeId,accountingMethod:policy.accountingMethod,annualEntitlement:policy.accountingMethod==="FIXED_ENTITLEMENT"?Number(policy.annualEntitlement):null,accrualPerMonth:policy.accountingMethod==="ACCRUAL"?Number(policy.accrualPerMonth):null,allowNegative:policy.allowNegative,allowUnpaid:policy.allowUnpaid,allowPartialDays:policy.allowPartialDays,effectiveFrom:policy.effectiveFrom,effectiveTo:policy.effectiveTo||null,config:{countingMode:policy.countingMode,carryForwardAllowed:policy.carryForwardAllowed,carryForwardLimit:Number(policy.carryForwardLimit),carryForwardExpiryMonths:policy.carryForwardExpiryMonths?Number(policy.carryForwardExpiryMonths):null,minimumNoticeDays:Number(policy.minimumNoticeDays),maxConsecutiveDays:policy.maxConsecutiveDays?Number(policy.maxConsecutiveDays):null,approvalMode:policy.approvalMode,probationRestricted:policy.probationRestricted,notes:policy.notes}};const r=await fetch("/api/leave-policies",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw new Error(j.error??"Could not create policy");await load();setMessage(`Policy version ${j.data.version} created. Affected pending requests have been queued for recalculation.`)}catch(e){setError(e instanceof Error?e.message:"Could not create policy")}finally{setBusy(false)}}
  const field=(key:string,value:string|boolean)=>setPolicy(p=>({...p,[key]:value}));

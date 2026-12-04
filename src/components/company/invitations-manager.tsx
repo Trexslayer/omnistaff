@@ -27,14 +27,27 @@ export default function InvitationsManager() {
         role: "EMPLOYEE",
     });
     const [invitationUrl, setInvitationUrl] = useState("");
-    async function load() {
+    async function fetchInvitations(): Promise<Invite[]> {
         const r = await fetch("/api/company/invitations");
         const j = await r.json();
         if (!r.ok) throw new Error(j.error ?? "Could not load invitations");
-        setItems(j.data);
+        return j.data;
+    }
+    async function load() {
+        setItems(await fetchInvitations());
     }
     useEffect(() => {
-        load().catch((e) => setError(e.message));
+        let active = true;
+        fetchInvitations()
+            .then((data) => {
+                if (active) setItems(data);
+            })
+            .catch((e) => {
+                if (active) setError(e instanceof Error ? e.message : "Could not load invitations");
+            });
+        return () => {
+            active = false;
+        };
     }, []);
     function change(
         e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>,

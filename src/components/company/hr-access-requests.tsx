@@ -42,7 +42,7 @@ export default function HrAccessRequests() {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState("");
 
-  const load = useCallback(async () => {
+  const fetchRequests = useCallback(async (): Promise<RequestItem[]> => {
     const response = await fetch("/api/company/access-requests", {
       cache: "no-store",
     });
@@ -53,18 +53,32 @@ export default function HrAccessRequests() {
       throw new Error(json.error ?? "Could not load access requests");
     }
 
-    setItems(json.data);
+    return json.data;
   }, []);
 
+  const load = useCallback(async () => {
+    setItems(await fetchRequests());
+  }, [fetchRequests]);
+
   useEffect(() => {
-    load().catch((reason) =>
-      setError(
-        reason instanceof Error
-          ? reason.message
-          : "Could not load access requests"
-      )
-    );
-  }, [load]);
+    let active = true;
+    fetchRequests()
+      .then((data) => {
+        if (active) setItems(data);
+      })
+      .catch((reason) => {
+        if (active) {
+          setError(
+            reason instanceof Error
+              ? reason.message
+              : "Could not load access requests"
+          );
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [fetchRequests]);
 
   async function decide(
     id: string,
