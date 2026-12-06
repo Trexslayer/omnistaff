@@ -10,7 +10,14 @@ export async function DELETE(
         const ctx = await requireTenantContext(["COMPANY_ADMIN", "HR_MANAGER"]);
         const { id } = await params;
         const result = await prisma.employeeInvitation.updateMany({
-            where: { id, tenantId: ctx.tenantId, status: "PENDING" },
+            where: {
+                id,
+                tenantId: ctx.tenantId,
+                status: "PENDING",
+                ...(ctx.role === "HR_MANAGER"
+                    ? { role: { in: ["EMPLOYEE", "REPORTING_MANAGER"] } }
+                    : {}),
+            },
             data: { status: "REVOKED" },
         });
         if (!result.count)

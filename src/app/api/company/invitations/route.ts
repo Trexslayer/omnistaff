@@ -69,16 +69,27 @@ export async function POST(request: Request) {
       );
     }
 
-    if (ctx.role === "HR_MANAGER" && parsed.data.role !== "EMPLOYEE") {
+    if (
+      ctx.role === "HR_MANAGER" &&
+      !["EMPLOYEE", "REPORTING_MANAGER"].includes(parsed.data.role)
+    ) {
       return NextResponse.json(
-        { error: "HR Managers can invite employees only" },
+        { error: "HR Managers can only invite Reporting Managers and Employees" },
         { status: 403 },
       );
     }
     const input = parsed.data;
-    const [existingEmployee, existingInvite] = await Promise.all([
+    const [existingEmployee, existingMembership, existingInvite] = await Promise.all([
       prisma.employee.findFirst({
-        where: { tenantId: ctx.tenantId, workEmail: input.email },
+        where: { tenantId: ctx.tenantId, workEmail: input.email, active: true },
+        select: { id: true },
+      }),
+      prisma.tenantMembership.findFirst({
+        where: {
+          tenantId: ctx.tenantId,
+          status: { in: ["ACTIVE", "INVITED"] },
+          user: { email: input.email },
+        },
         select: { id: true },
       }),
       prisma.employeeInvitation.findFirst({
@@ -91,9 +102,9 @@ export async function POST(request: Request) {
         select: { id: true },
       }),
     ]);
-    if (existingEmployee)
+    if (existingEmployee || existingMembership)
       return NextResponse.json(
-        { error: "An active employee already uses this email address" },
+        { error: "An active or pending member already uses this email address" },
         { status: 409 },
       );
     if (existingInvite)

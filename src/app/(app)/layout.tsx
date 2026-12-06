@@ -14,7 +14,7 @@ const companyAdminNav: NavItem[] = [
   { href: "/reports", label: "Reports" },
   { href: "/company/setup", label: "Company setup" },
   { href: "/company/invitations", label: "Invitations" },
-  { href: "/company/access-requests", label: "HR approvals" },
+  { href: "/company/access-requests", label: "Access & accounts" },
   { href: "/company/leave-policies", label: "Leave policies" },
 ];
 
@@ -65,8 +65,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const activeMemberships = memberships.filter(
     (membership) => membership.status === "ACTIVE" && membership.tenant.status === "ACTIVE",
   );
-  const pendingHrMemberships = memberships.filter(
-    (membership) => membership.role === "HR_MANAGER" && membership.status === "INVITED" && membership.tenant.status === "ACTIVE",
+  const pendingApprovalMemberships = memberships.filter(
+    (membership) => membership.status === "INVITED" && membership.tenant.status === "ACTIVE",
   );
   const pendingCompanyAdminMemberships = memberships.filter(
     (membership) => membership.role === "COMPANY_ADMIN" && membership.status === "ACTIVE" && membership.tenant.status === "PENDING_VERIFICATION",
@@ -74,21 +74,21 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   const selectedMembershipIsRelevant = selectedMembership && (
     (selectedMembership.status === "ACTIVE" && selectedMembership.tenant.status === "ACTIVE") ||
-    (selectedMembership.role === "HR_MANAGER" && selectedMembership.status === "INVITED" && selectedMembership.tenant.status === "ACTIVE") ||
+    (selectedMembership.status === "INVITED" && selectedMembership.tenant.status === "ACTIVE") ||
     (selectedMembership.role === "COMPANY_ADMIN" && selectedMembership.status === "ACTIVE" && selectedMembership.tenant.status === "PENDING_VERIFICATION")
   );
   const currentMembership = (selectedMembershipIsRelevant ? selectedMembership : undefined)
     ?? (activeMemberships.length === 1 ? activeMemberships[0] : undefined)
-    ?? (activeMemberships.length === 0 && pendingHrMemberships.length === 1 ? pendingHrMemberships[0] : undefined)
+    ?? (activeMemberships.length === 0 && pendingApprovalMemberships.length === 1 ? pendingApprovalMemberships[0] : undefined)
     ?? (activeMemberships.length === 0 && pendingCompanyAdminMemberships.length === 1 ? pendingCompanyAdminMemberships[0] : undefined);
 
   let nav: NavItem[] = [];
   if (user?.isPlatformAdmin) {
     nav = [{ href: "/admin", label: "Platform admin" }];
+  } else if (currentMembership?.status === "INVITED") {
+    nav = [{ href: "/dashboard", label: "Approval status" }];
   } else if (currentMembership?.role === "COMPANY_ADMIN") {
     nav = companyAdminNav;
-  } else if (currentMembership?.role === "HR_MANAGER" && currentMembership.status === "INVITED") {
-    nav = [{ href: "/dashboard", label: "Approval status" }];
   } else if (currentMembership?.role === "HR_MANAGER") {
     nav = hrManagerNav;
   } else if (currentMembership?.role === "REPORTING_MANAGER") {

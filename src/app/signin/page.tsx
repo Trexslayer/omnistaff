@@ -48,7 +48,7 @@ export default function SignInPage() {
         redirect: false,
       });
 
-      if (!result || result.error) {
+      if (!result || result.error || !result.ok) {
         if (result?.code?.startsWith("locked_out")) {
           const parts = result.code.split(":");
           const seconds = parts[1] ? parseInt(parts[1], 10) : 180;
@@ -67,6 +67,9 @@ export default function SignInPage() {
               remaining === "1" ? "" : "s"
             } remaining before a 3-minute lockout.`
           );
+        } else if (!result || (result.error && result.error !== "CredentialsSignin")) {
+          setLockoutSeconds(null);
+          setError("Unable to sign in right now due to a server error. Please try again.");
         } else {
           setLockoutSeconds(null);
           setError("Invalid email or password.");

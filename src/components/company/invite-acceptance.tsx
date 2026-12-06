@@ -72,6 +72,9 @@ export default function InviteAcceptance({ token }: { token: string }) {
         redirect: false,
       });
       if (!signInResult || signInResult.error || !signInResult.ok) {
+        if (signInResult?.error && signInResult.error !== "CredentialsSignin") {
+          throw new Error("Unable to sign in right now due to a server error. Please try again.");
+        }
         if (mode === "register") setMode("signin");
         throw new Error("Account created, but sign-in failed. Check the email and password, then sign in to continue.");
       }
@@ -116,7 +119,7 @@ export default function InviteAcceptance({ token }: { token: string }) {
           {busy ? "Processing invitation..." : mode === "register" ? "Register and accept invitation" : "Sign in and accept invitation"}
         </button>
       </form>
-      <p className="mt-4 text-sm text-slate-600">Your invitation email must match the email address on the account. HR Manager access remains pending until a Company Admin approves it.</p>
+      <p className="mt-4 text-sm text-slate-600">Your invitation email must match the email address on the account. Access for employees, reporting managers, and HR managers remains pending until a Company Admin approves it.</p>
       <p className="mt-3 text-sm text-slate-600"><Link href="/signin" className="font-medium text-indigo-600 hover:underline">Go to sign in</Link></p>
     </div>
   );

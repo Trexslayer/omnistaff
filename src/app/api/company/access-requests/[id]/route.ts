@@ -78,6 +78,9 @@ export async function POST(
       }
 
       const role = membership.role;
+      if (!isApprovableRole(role)) {
+        throw new Error("UNSUPPORTED_ROLE");
+      }
 
       // Recheck the pending status to prevent duplicate decisions.
       const updated = await tx.tenantMembership.updateMany({
@@ -106,10 +109,6 @@ export async function POST(
           active: approved,
         },
       });
-
-      if (!isApprovableRole(role)) {
-        throw new Error("UNSUPPORTED_ROLE");
-      }
 
       const roleActions = ROLE_ACTIONS[role];
 

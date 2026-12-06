@@ -12,7 +12,11 @@ type Invite = {
     expiresAt: string;
     createdAt: string;
 };
-export default function InvitationsManager() {
+export default function InvitationsManager({
+    canInviteHr,
+}: {
+    canInviteHr: boolean;
+}) {
     const [items, setItems] = useState<Invite[]>([]);
     const [error, setError] = useState("");
     const [message, setMessage] = useState("");
@@ -164,9 +168,16 @@ export default function InvitationsManager() {
                         <option value="REPORTING_MANAGER">
                             Reporting manager
                         </option>
-                        <option value="HR_MANAGER">HR manager</option>
+                        {canInviteHr && (
+                            <option value="HR_MANAGER">HR manager</option>
+                        )}
                     </select>
                 </label>
+                <p className="text-xs text-slate-500">
+                    {canInviteHr
+                        ? "All invited users require Company Admin approval after accepting their invitation."
+                        : "HR Managers can invite Employees and Reporting Managers. A Company Admin must approve all joining accounts."}
+                </p>
                 {error && (
                     <p role="alert" className="text-sm text-red-700">
                         {error}
@@ -258,7 +269,9 @@ export default function InvitationsManager() {
                                                 i.expiresAt,
                                             ).toLocaleDateString()}
                                         </div>
-                                        {i.status === "PENDING" && (
+                                        {i.status === "PENDING" &&
+                                            (canInviteHr ||
+                                                i.role !== "HR_MANAGER") && (
                                             <button
                                                 onClick={() => revoke(i.id)}
                                                 className="mt-1 text-xs text-red-700"

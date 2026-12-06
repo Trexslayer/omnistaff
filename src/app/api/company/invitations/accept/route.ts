@@ -62,11 +62,12 @@ export async function POST(request: Request) {
                 data: { status: "ACCEPTED", acceptedAt: new Date() },
             });
             if (claimed.count !== 1) throw new Error("INVITE_USED");
-            // HR managers must be approved by a company admin before they can
-            // enter the tenant workspace. Other invited roles activate on acceptance.
+            // All invited roles (Employee, Reporting Manager, and HR Manager) must be
+            // approved by a Company Admin before entering the tenant workspace.
             const membershipStatus =
-                invitation.role === "HR_MANAGER" ||
-                    invitation.role === "REPORTING_MANAGER"
+                invitation.role === "EMPLOYEE" ||
+                invitation.role === "REPORTING_MANAGER" ||
+                invitation.role === "HR_MANAGER"
                     ? "INVITED"
                     : "ACTIVE";
             const membership = await tx.tenantMembership.upsert({
@@ -101,20 +102,36 @@ export async function POST(request: Request) {
                 });
                 departmentId = department.id;
             }
-            const employee = await tx.employee.create({
-                data: {
+            const existingEmployee = await tx.employee.findFirst({
+                where: {
                     tenantId: invitation.tenantId,
-                    userId: session.user.id,
-                    employeeNumber: invitation.employeeNumber,
-                    firstName: invitation.firstName,
-                    lastName: invitation.lastName,
                     workEmail: invitation.email,
-                    jobTitle: invitation.jobTitle,
-                    departmentId,
-                    active: invitation.role !== "HR_MANAGER" &&
-                        invitation.role !== "REPORTING_MANAGER",
                 },
+                select: { id: true, userId: true, active: true },
             });
+            const employeeData = {
+                tenantId: invitation.tenantId,
+                userId: session.user.id,
+                employeeNumber: invitation.employeeNumber,
+                firstName: invitation.firstName,
+                lastName: invitation.lastName,
+                workEmail: invitation.email,
+                jobTitle: invitation.jobTitle,
+                departmentId,
+                active: membershipStatus === "ACTIVE",
+            };
+            const employee =
+                existingEmployee &&
+                !existingEmployee.active &&
+                (!existingEmployee.userId ||
+                    existingEmployee.userId === session.user.id)
+                    ? await tx.employee.update({
+                          where: { id: existingEmployee.id },
+                          data: employeeData,
+                      })
+                    : await tx.employee.create({
+                          data: employeeData,
+                      });
             await tx.auditEvent.create({
                 data: {
                     tenantId: invitation.tenantId,
@@ -136,11 +153,17 @@ export async function POST(request: Request) {
                 membershipStatus: membership.status,
             };
         });
+        const roleLabels: Record<string, string> = {
+            HR_MANAGER: "HR Manager",
+            REPORTING_MANAGER: "Reporting Manager",
+            EMPLOYEE: "Employee",
+        };
+        const roleLabel = roleLabels[result.role] ?? "company";
         const response = NextResponse.json({
             data: result,
             message:
-                result.role === "HR_MANAGER"
-                    ? "Invitation accepted. Your HR Manager access is pending Company Admin approval."
+                result.membershipStatus === "INVITED"
+                    ? `Invitation accepted. Your ${roleLabel} access is pending Company Admin approval.`
                     : "Invitation accepted. You can now open your company workspace.",
         });
         response.cookies.set("omni_tenant", result.tenantId, {

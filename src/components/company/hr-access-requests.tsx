@@ -35,7 +35,13 @@ type RequestItem = {
 
 type RoleFilter = "ALL" | RequestRole;
 
-export default function HrAccessRequests() {
+export default function HrAccessRequests({
+  refreshKey = 0,
+  onUpdated,
+}: {
+  refreshKey?: number;
+  onUpdated?: () => void;
+}) {
   const [items, setItems] = useState<RequestItem[]>([]);
   const [filter, setFilter] = useState<RoleFilter>("ALL");
   const [error, setError] = useState("");
@@ -78,7 +84,7 @@ export default function HrAccessRequests() {
     return () => {
       active = false;
     };
-  }, [fetchRequests]);
+  }, [fetchRequests, refreshKey]);
 
   async function decide(
     id: string,
@@ -110,6 +116,7 @@ export default function HrAccessRequests() {
       );
 
       await load();
+      onUpdated?.();
     } catch (reason) {
       setError(
         reason instanceof Error

@@ -28,17 +28,38 @@ export default async function DashboardPage() {
       ? memberships[0]
       : undefined;
 
-  if (selectedMembership?.role === "HR_MANAGER" && selectedMembership.status === "INVITED") {
+  const roleLabels: Record<string, string> = {
+    COMPANY_ADMIN: "Company Admin",
+    HR_MANAGER: "HR Manager",
+    REPORTING_MANAGER: "Reporting Manager",
+    EMPLOYEE: "Employee",
+  };
+
+  if (selectedMembership?.status === "INVITED" && selectedMembership.tenant.status === "ACTIVE") {
+    const pendingRoleLabel = roleLabels[selectedMembership.role] ?? "company";
     return (
       <section className="mx-auto max-w-3xl rounded-2xl border border-amber-200 bg-white p-8">
         <p className="text-sm font-semibold uppercase tracking-wide text-amber-700">Approval pending</p>
-        <h1 className="mt-2 text-3xl font-semibold">Your HR Manager access is awaiting approval</h1>
+        <h1 className="mt-2 text-3xl font-semibold">Your {pendingRoleLabel} access is awaiting approval</h1>
         <p className="mt-3 text-slate-600">
-          Your invitation has been accepted for {selectedMembership.tenant.name}, but a Company Admin must approve your HR Manager membership before you can access company information.
+          Your invitation has been accepted for {selectedMembership.tenant.name}, but a Company Admin must approve your {pendingRoleLabel} membership before you can access company information.
         </p>
         <div className="mt-6 rounded-lg bg-amber-50 p-4 text-sm text-amber-900">
           You do not need to register again. Contact your company administrator if this status remains unchanged after approval.
         </div>
+        <div className="mt-6"><SignOutButton /></div>
+      </section>
+    );
+  }
+
+  if (selectedMembership?.status === "DISABLED") {
+    return (
+      <section className="mx-auto max-w-3xl rounded-2xl border border-red-200 bg-white p-8">
+        <p className="text-sm font-semibold uppercase tracking-wide text-red-700">Account revoked</p>
+        <h1 className="mt-2 text-3xl font-semibold">Your company access has been revoked</h1>
+        <p className="mt-3 text-slate-600">
+          Your membership for {selectedMembership.tenant.name} is no longer active. Contact your company administrator if you believe this is an error.
+        </p>
         <div className="mt-6"><SignOutButton /></div>
       </section>
     );
@@ -94,7 +115,7 @@ export default async function DashboardPage() {
   });
   const teamFilter = ctx.role === "REPORTING_MANAGER" ? { employee: { managerUserId: ctx.userId } } : {};
   const ownFilter = ctx.role === "EMPLOYEE" ? { employeeId: ownEmployee?.id ?? "__no_employee__" } : {};
-  const [activeEmployees, pendingLeave, approvedLeave, pendingHrApprovals, teamMembers] = await Promise.all([
+  const [activeEmployees, pendingLeave, approvedLeave, pendingAccessApprovals, teamMembers] = await Promise.all([
     prisma.employee.count({
       where: {
         tenantId: ctx.tenantId,
@@ -110,7 +131,13 @@ export default async function DashboardPage() {
       where: { tenantId: ctx.tenantId, status: "APPROVED", ...teamFilter, ...ownFilter },
     }),
     ctx.role === "COMPANY_ADMIN"
-      ? prisma.tenantMembership.count({ where: { tenantId: ctx.tenantId, role: "HR_MANAGER", status: "INVITED" } })
+      ? prisma.tenantMembership.count({
+          where: {
+            tenantId: ctx.tenantId,
+            role: { in: ["HR_MANAGER", "REPORTING_MANAGER", "EMPLOYEE"] },
+            status: "INVITED",
+          },
+        })
       : Promise.resolve(0),
     ctx.role === "REPORTING_MANAGER"
       ? prisma.employee.count({ where: { tenantId: ctx.tenantId, active: true, managerUserId: ctx.userId } })
@@ -123,7 +150,7 @@ export default async function DashboardPage() {
       subtitle: "Manage your company workspace, users, and access requests.",
       cards: [
         { label: "Active employees", value: activeEmployees, href: "/employees" },
-        { label: "Pending HR approvals", value: pendingHrApprovals, href: "/company/access-requests" },
+        { label: "Pending access approvals", value: pendingAccessApprovals, href: "/company/access-requests" },
         { label: "Leave requests awaiting review", value: pendingLeave, href: "/leave" },
       ],
     },
@@ -178,10 +205,10 @@ export default async function DashboardPage() {
         ))}
       </div>
 
-      {ctx.role === "COMPANY_ADMIN" && pendingHrApprovals > 0 && (
+      {ctx.role === "COMPANY_ADMIN" && pendingAccessApprovals > 0 && (
         <section className="mt-8 rounded-xl border border-amber-200 bg-amber-50 p-5">
-          <h2 className="font-semibold text-amber-950">HR Manager approval required</h2>
-          <p className="mt-1 text-sm text-amber-900">{pendingHrApprovals} HR Manager request{pendingHrApprovals === 1 ? " is" : "s are"} waiting for your decision.</p>
+          <h2 className="font-semibold text-amber-950">Access approval required</h2>
+          <p className="mt-1 text-sm text-amber-900">{pendingAccessApprovals} user access request{pendingAccessApprovals === 1 ? " is" : "s are"} waiting for your decision.</p>
           <Link href="/company/access-requests" className="mt-3 inline-flex rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white">Review requests</Link>
         </section>
       )}

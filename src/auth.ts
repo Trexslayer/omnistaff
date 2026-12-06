@@ -66,10 +66,12 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           throw new CustomCredentialsSignin(`attempts_remaining:${failStatus.remainingAttempts}`);
         }
 
-        const valid = await argon2.verify(
-          user.passwordHash,
-          password
-        );
+        let valid = false;
+        try {
+          valid = await argon2.verify(user.passwordHash, password);
+        } catch {
+          valid = false;
+        }
 
         if (!valid) {
           const failStatus = await recordFailedAttempt(email);
