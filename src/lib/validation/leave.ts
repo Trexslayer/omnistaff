@@ -1,6 +1,7 @@
 import { z } from "zod";
 export const leaveRequestInput = z.object({
   leaveTypeId: z.string().min(1),
+  employeeId: z.string().min(1).optional(),
   startDate: z.coerce.date(),
   endDate: z.coerce.date(),
   reason: z.string().trim().max(2000).optional(),

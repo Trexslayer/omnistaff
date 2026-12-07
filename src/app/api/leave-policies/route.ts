@@ -32,7 +32,7 @@ const schema=z.object({
  if(v.accountingMethod==="ACCRUAL"&&(v.accrualPerMonth==null))ctx.addIssue({code:"custom",path:["accrualPerMonth"],message:"Monthly accrual is required for accrual policies"});
 });
 
-export async function GET(){try{const ctx=await requireTenantContext(["COMPANY_ADMIN","HR_MANAGER"]);const data=await prisma.leaveType.findMany({where:{tenantId:ctx.tenantId},orderBy:{name:"asc"},include:{policies:{orderBy:{version:"desc"}}}});return NextResponse.json({data})}catch(e){return handleRouteError(e)}}
+export async function GET(){try{const ctx=await requireTenantContext(["COMPANY_ADMIN","HR_MANAGER","REPORTING_MANAGER","EMPLOYEE"]);const isPolicyAdmin=["COMPANY_ADMIN","HR_MANAGER"].includes(ctx.role);const data=await prisma.leaveType.findMany({where:{tenantId:ctx.tenantId,...(isPolicyAdmin?{}:{active:true})},orderBy:{name:"asc"},include:{policies:{orderBy:{version:"desc"}}}});return NextResponse.json({data})}catch(e){return handleRouteError(e)}}
 export async function POST(request:Request){
  try{
   const ctx=await requireTenantContext(["COMPANY_ADMIN","HR_MANAGER"]);

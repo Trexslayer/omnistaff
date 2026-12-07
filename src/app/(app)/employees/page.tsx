@@ -18,7 +18,22 @@ export default async function EmployeesPage() {
       tenantId: ctx.tenantId,
       active: true,
       ...(ctx.role === "REPORTING_MANAGER"
-        ? { managerUserId: ctx.userId }
+        ? {
+            OR: [
+              { userId: null },
+              {
+                user: {
+                  memberships: {
+                    some: {
+                      tenantId: ctx.tenantId,
+                      role: "EMPLOYEE",
+                      status: { in: ["ACTIVE", "INVITED"] },
+                    },
+                  },
+                },
+              },
+            ],
+          }
         : {}),
     },
     select: {

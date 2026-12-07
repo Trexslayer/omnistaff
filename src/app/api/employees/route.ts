@@ -7,7 +7,42 @@ import { handleRouteError } from "@/lib/tenancy/errors";
 export async function GET() {
   try {
     const ctx = await requireTenantContext(["COMPANY_ADMIN", "HR_MANAGER", "REPORTING_MANAGER"]);
-    const employees = await prisma.employee.findMany({ where: { tenantId: ctx.tenantId, active: true, ...(ctx.role === "REPORTING_MANAGER" ? { managerUserId: ctx.userId } : {}) }, orderBy: [{ lastName: "asc" }, { firstName: "asc" }], take: 500, select: { id: true, employeeNumber: true, firstName: true, lastName: true, workEmail: true, jobTitle: true, startDate: true, department: { select: { name: true } } } });
+    const employees = await prisma.employee.findMany({
+      where: {
+        tenantId: ctx.tenantId,
+        active: true,
+        ...(ctx.role === "REPORTING_MANAGER"
+          ? {
+              OR: [
+                { userId: null },
+                {
+                  user: {
+                    memberships: {
+                      some: {
+                        tenantId: ctx.tenantId,
+                        role: "EMPLOYEE",
+                        status: { in: ["ACTIVE", "INVITED"] },
+                      },
+                    },
+                  },
+                },
+              ],
+            }
+          : {}),
+      },
+      orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
+      take: 500,
+      select: {
+        id: true,
+        employeeNumber: true,
+        firstName: true,
+        lastName: true,
+        workEmail: true,
+        jobTitle: true,
+        startDate: true,
+        department: { select: { name: true } },
+      },
+    });
     return NextResponse.json({ data: employees });
   } catch (error) { return handleRouteError(error); }
 }

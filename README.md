@@ -139,46 +139,6 @@ The current implementation includes the following controls, subject to regressio
 
 These controls do not replace security tests. In particular, a configuration present in source code must be checked on the actual HTTP responses produced by the target deployment.
 
-## Security testing and vulnerability review
-
-Security review has included manual source inspection and the use/planned use of static analysis, secret scanning, dependency auditing, and dynamic testing. Use the following checks before release; exact commands may vary with the installed tool versions.
-
-### TypeScript and production build
-
-```bash
-npm run typecheck
-npm run build
-```
-
-Start the production build for dynamic testing rather than relying only on `next dev`:
-
-```bash
-npm run start
-```
-
-Run ZAP against the actual host/port where the production server is listening. Development-mode Next.js responses can include development runtime code and headers that do not represent the production build.
-
-### Dependency audit
-
-```bash
-npm audit
-```
-
-Review each finding and its dependency path before applying changes. Use `npm audit fix` only after reviewing the proposed updates; avoid `npm audit fix --force` unless breaking changes are understood and tested.
-
-### Semgrep
-
-Run Semgrep against the repository with the ruleset selected for the project, then review each finding in context. Prioritize authorization, tenant isolation, injection, unsafe deserialization, secrets, and error-handling issues. Record false positives and remediation evidence rather than treating a clean tool result as proof of security.
-
-### Gitleaks
-
-Run Gitleaks against the working tree and, where appropriate, the repository history. If a real credential is discovered, revoke/rotate it; deleting the text from the latest commit alone does not invalidate an exposed secret.
-
-### OWASP ZAP
-
-Use ZAP baseline/active scanning only against an authorized test instance. Save the report, distinguish confirmed vulnerabilities from scanner observations, remediate, and rescan the same deployment configuration. Avoid testing production employee data without explicit authorization and a safe test plan.
-
-
 ## Tenant context and database isolation
 
 The active company is selected with the `omni_tenant` cookie. This cookie is an untrusted selector only. `requireTenantContext()` validates the authenticated user's active membership and the active tenant in the database. If the user has multiple active memberships and no tenant is selected, the helper requires a selection.
@@ -195,6 +155,3 @@ The SQL example at `docs/sql/tenant-rls-example.sql` demonstrates an RLS policy 
 
 The first platform administrator must be created through a trusted database/admin process by setting `User.isPlatformAdmin = true` for the intended account. Do not expose a public endpoint for granting this privilege. Record and protect the bootstrap procedure, and avoid using a normal company-admin role as a substitute for the platform-admin check.
 
-## Production-readiness statement
-
-OmniStaff contains meaningful authorization, tenant-context, invitation, authentication, and leave-approval controls, and has undergone an initial security review. It is **not yet production-certified**. Complete the remaining isolation, workflow, accounting, abuse-prevention, operational, and test work above, and resolve/retest the reported ZAP findings before loading real employee data.

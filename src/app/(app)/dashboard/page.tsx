@@ -4,6 +4,11 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db/prisma";
 import { requireTenantContext } from "@/lib/tenancy/context";
+import {
+  canActorDecide,
+  resolveApplicantRolesByUserId,
+  resolveRequestWorkflowState,
+} from "@/lib/leave/workflow";
 import SignOutButton from "@/components/sign-out-button";
 
 export default async function DashboardPage() {
@@ -113,22 +118,70 @@ export default async function DashboardPage() {
     where: { tenantId: ctx.tenantId, userId: ctx.userId },
     select: { id: true, firstName: true, lastName: true, employeeNumber: true, jobTitle: true },
   });
-  const teamFilter = ctx.role === "REPORTING_MANAGER" ? { employee: { managerUserId: ctx.userId } } : {};
+  const employeeRoleFilter = {
+    OR: [
+      { userId: null },
+      {
+        user: {
+          memberships: {
+            some: {
+              tenantId: ctx.tenantId,
+              role: "EMPLOYEE" as const,
+              status: { in: ["ACTIVE" as const, "INVITED" as const] },
+            },
+          },
+        },
+      },
+    ],
+  };
+  const managerLeaveScope = {
+    OR: [
+      ...(ownEmployee ? [{ employeeId: ownEmployee.id }] : []),
+      { employee: employeeRoleFilter },
+    ],
+  };
   const ownFilter = ctx.role === "EMPLOYEE" ? { employeeId: ownEmployee?.id ?? "__no_employee__" } : {};
-  const [activeEmployees, pendingLeave, approvedLeave, pendingAccessApprovals, teamMembers] = await Promise.all([
+
+  const [activeEmployees, pendingRequestsForRole, approvedLeave, pendingAccessApprovals, teamMembers] = await Promise.all([
     prisma.employee.count({
       where: {
         tenantId: ctx.tenantId,
         active: true,
-        ...(ctx.role === "REPORTING_MANAGER" ? { managerUserId: ctx.userId } : {}),
+        ...(ctx.role === "REPORTING_MANAGER" ? employeeRoleFilter : {}),
         ...(ctx.role === "EMPLOYEE" ? { userId: ctx.userId } : {}),
       },
     }),
-    prisma.leaveRequest.count({
-      where: { tenantId: ctx.tenantId, status: { in: ["PENDING", "NEEDS_REVIEW"] }, ...teamFilter, ...ownFilter },
+    prisma.leaveRequest.findMany({
+      where: {
+        tenantId: ctx.tenantId,
+        status: { in: ["PENDING", "NEEDS_REVIEW"] },
+        ...(ctx.role === "REPORTING_MANAGER" ? managerLeaveScope : ownFilter),
+      },
+      select: {
+        id: true,
+        status: true,
+        employee: { select: { userId: true } },
+        decisions: {
+          select: {
+            outcome: true,
+            actor: {
+              select: {
+                memberships: {
+                  where: { tenantId: ctx.tenantId, status: "ACTIVE" },
+                  select: { role: true },
+                },
+              },
+            },
+          },
+        },
+      },
     }),
     prisma.leaveRequest.count({
-      where: { tenantId: ctx.tenantId, status: "APPROVED", ...teamFilter, ...ownFilter },
+      where: {
+        tenantId: ctx.tenantId,
+        status: "APPROVED",
+        ...(ctx.role === "REPORTING_MANAGER" ? managerLeaveScope : ownFilter),
+      },
     }),
     ctx.role === "COMPANY_ADMIN"
       ? prisma.tenantMembership.count({
@@ -140,41 +193,71 @@ export default async function DashboardPage() {
         })
       : Promise.resolve(0),
     ctx.role === "REPORTING_MANAGER"
-      ? prisma.employee.count({ where: { tenantId: ctx.tenantId, active: true, managerUserId: ctx.userId } })
+      ? prisma.employee.count({ where: { tenantId: ctx.tenantId, active: true, ...employeeRoleFilter } })
       : Promise.resolve(0),
   ]);
+
+  const roleMap = await resolveApplicantRolesByUserId(
+    prisma,
+    ctx.tenantId,
+    pendingRequestsForRole.map((r) => r.employee.userId),
+  );
+  const pendingLeave =
+    ctx.role === "EMPLOYEE"
+      ? pendingRequestsForRole.length
+      : pendingRequestsForRole.filter((r) => {
+          const applicantRole = r.employee.userId
+            ? (roleMap.get(r.employee.userId) ?? "EMPLOYEE")
+            : "EMPLOYEE";
+          const workflow = resolveRequestWorkflowState({
+            applicantRole,
+            status: r.status,
+            decisions: r.decisions.map((d) => ({
+              outcome: d.outcome,
+              actorRoles: d.actor.memberships.map((m) => m.role),
+            })),
+          });
+          return canActorDecide({
+            actorRole: ctx.role,
+            actorUserId: ctx.userId,
+            employeeUserId: r.employee.userId,
+            applicantRole,
+            managerApproved: workflow.managerApproved,
+            outcome: "APPROVED",
+          }).allowed;
+        }).length;
 
   const roleDetails = {
     COMPANY_ADMIN: {
       title: "Company Admin dashboard",
-      subtitle: "Manage your company workspace, users, and access requests.",
+      subtitle: "Manage your company workspace, users, and HR leave approvals.",
       cards: [
         { label: "Active employees", value: activeEmployees, href: "/employees" },
         { label: "Pending access approvals", value: pendingAccessApprovals, href: "/company/access-requests" },
-        { label: "Leave requests awaiting review", value: pendingLeave, href: "/leave" },
+        { label: "HR leave requests awaiting review", value: pendingLeave, href: "/leave" },
       ],
     },
     HR_MANAGER: {
       title: "HR Manager dashboard",
-      subtitle: "Manage employee records and day-to-day HR operations.",
+      subtitle: "Manage leave policies, employee records, and final leave approvals.",
       cards: [
         { label: "Active employees", value: activeEmployees, href: "/employees" },
-        { label: "Leave requests awaiting review", value: pendingLeave, href: "/leave" },
+        { label: "Leave requests awaiting HR approval", value: pendingLeave, href: "/leave" },
         { label: "Approved leave requests", value: approvedLeave, href: "/reports" },
       ],
     },
     REPORTING_MANAGER: {
       title: "Reporting Manager dashboard",
-      subtitle: "Review your team and team-related leave activity.",
+      subtitle: "Apply for leave, endorse employee requests, and review team activity.",
       cards: [
-        { label: "Active team members", value: teamMembers, href: "/employees" },
-        { label: "Team leave requests awaiting review", value: pendingLeave, href: "/leave" },
-        { label: "Approved team leave requests", value: approvedLeave, href: "/reports" },
+        { label: "Active employees", value: teamMembers, href: "/employees" },
+        { label: "Employee leave awaiting review", value: pendingLeave, href: "/leave" },
+        { label: "Approved leave requests", value: approvedLeave, href: "/reports" },
       ],
     },
     EMPLOYEE: {
       title: "Employee dashboard",
-      subtitle: "View your employment details and personal leave activity.",
+      subtitle: "View your employment details and apply for leave.",
       cards: [
         { label: "Employment record", value: ownEmployee ? "Available" : "Not linked", href: "/leave" },
         { label: "My pending leave requests", value: pendingLeave, href: "/leave" },

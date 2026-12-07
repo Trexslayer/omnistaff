@@ -30,8 +30,8 @@ const hrManagerNav: NavItem[] = [
 
 const reportingManagerNav: NavItem[] = [
   { href: "/dashboard", label: "Dashboard" },
-  { href: "/employees", label: "My team" },
-  { href: "/leave", label: "Team leave" },
+  { href: "/employees", label: "Employees" },
+  { href: "/leave", label: "Leave" },
   { href: "/reports", label: "Reports" },
 ];
 
